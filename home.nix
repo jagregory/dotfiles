@@ -10,23 +10,23 @@ let
   }) else pkgs.fish;
 
   workmux = let
-    version = "0.1.211";
+    version = "0.1.218";
     srcs = {
       "aarch64-darwin" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-darwin-arm64.tar.gz";
-        hash = "sha256-dsl8c3OC2OtvQxzkzCxS0wDdG7Q+C9CZRh0mjtkc2Vo=";
+        hash = "sha256-joBDhwaQDLX/hdU/pconq0W7RQeMMYEiQ7Ifw8Bu65I=";
       };
       "x86_64-darwin" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-darwin-amd64.tar.gz";
-        hash = "sha256-6E4zCZ3GB/0RsuIN8re+ReDRsAGBfvB3tf0z5xLoPms=";
+        hash = "sha256-fZqJO+L8RClx2IxVlgk8pd0Ik2vMtrpz7IrPNpHcZwQ=";
       };
       "aarch64-linux" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-linux-arm64.tar.gz";
-        hash = "sha256-qOnj7pMlH7Vzo3BAk2H44AbwaDW1fScRjg+vTrkPhGk=";
+        hash = "sha256-fhyGcFS4zcUa5w6aY06ceqkOVdTg4uv2hWJxniO35J4=";
       };
       "x86_64-linux" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-linux-amd64.tar.gz";
-        hash = "sha256-qr0uHWPqiOdAkK2+kAUnZ6PLyzCyQNQf96O6ej8a+qs=";
+        hash = "sha256-fCnMmAbApjj12xVfRAYFp6ZYSWK5XnSido5/l3Jd1g4=";
       };
     };
   in pkgs.stdenvNoCC.mkDerivation {
