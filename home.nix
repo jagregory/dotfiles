@@ -10,23 +10,23 @@ let
   }) else pkgs.fish;
 
   workmux = let
-    version = "0.1.218";
+    version = "0.1.221";
     srcs = {
       "aarch64-darwin" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-darwin-arm64.tar.gz";
-        hash = "sha256-joBDhwaQDLX/hdU/pconq0W7RQeMMYEiQ7Ifw8Bu65I=";
+        hash = "sha256-x2QriVvrBhobUu+P2cACrZqSL2IG6Wwe2J8YwwUtPt8=";
       };
       "x86_64-darwin" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-darwin-amd64.tar.gz";
-        hash = "sha256-fZqJO+L8RClx2IxVlgk8pd0Ik2vMtrpz7IrPNpHcZwQ=";
+        hash = "sha256-N6Uyi2gUdEJzaNVnhBLyGFU4HgeiEuVWrdl/gqyPj/k=";
       };
       "aarch64-linux" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-linux-arm64.tar.gz";
-        hash = "sha256-fhyGcFS4zcUa5w6aY06ceqkOVdTg4uv2hWJxniO35J4=";
+        hash = "sha256-4kHC7HDlB19pG15LDFezA2nVLUXmifyLiwjhaUEg0TI=";
       };
       "x86_64-linux" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-linux-amd64.tar.gz";
-        hash = "sha256-fCnMmAbApjj12xVfRAYFp6ZYSWK5XnSido5/l3Jd1g4=";
+        hash = "sha256-8Kl3ylKkwIbTTk58BBGxlOY9GjR6HIAX80Q9se5vatk=";
       };
     };
   in pkgs.stdenvNoCC.mkDerivation {
@@ -234,9 +234,11 @@ in
       bind % split-window -h -c "#{pane_current_path}"
       bind -n C-l send-keys -R \; clear-history \; send-keys Enter
 
-      # workmux
-      bind C-t run-shell "workmux sidebar"
-      bind C-s display-popup -h 30 -w 100 -d "#{pane_current_path}" -E "workmux dashboard"
+      # workmux — use the store path directly. run-shell / display-popup -E go
+      # through /bin/sh in the tmux *server* environment, whose PATH lacks
+      # ~/.nix-profile/bin, so a bare `workmux` there exits 127 (not found).
+      bind C-t run-shell "${workmux}/bin/workmux sidebar"
+      bind C-s display-popup -h 30 -w 100 -d "#{pane_current_path}" -E "${workmux}/bin/workmux dashboard"
 
       set-option -g default-shell ${fishPkg}/bin/fish
 
