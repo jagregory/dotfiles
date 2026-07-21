@@ -155,6 +155,27 @@ in
     nerdfont: false
     theme: obsidian-pop
 
+    # Named agent profiles (referenced by name from projects, CLI, and skills).
+    # Interactive sessions use the default `agent:` below (Opus). Delegated
+    # worktrees are routed to cheaper models by the /coordinator and /worktree
+    # skills via `-a`.
+    agents:
+      cc-opus:
+        type: claude
+        command: claude
+        args: [--model, opus]
+      cc-sonnet:
+        type: claude
+        command: claude
+        args: [--model, sonnet]
+      cc-haiku:
+        type: claude
+        command: claude
+        args: [--model, haiku]
+
+    # Default agent for the `<agent>` placeholder (your interactive driver).
+    agent: cc-opus
+
     panes:
       - command: <agent>
         focus: true
