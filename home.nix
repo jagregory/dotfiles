@@ -220,6 +220,7 @@ in
     prefix = "C-b";
     mouse = true;
     terminal = "tmux-256color";
+    focusEvents = true; # workmux (and other agents) use tmux focus events for status tracking
 
     plugins = let
       fzf-links = pkgs.tmuxPlugins.mkTmuxPlugin {
