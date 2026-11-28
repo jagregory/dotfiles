@@ -152,6 +152,14 @@ in
   # decomment: the rex-agents workflow's last step. Claude Code only.
   home.file.".claude/skills/decomment".source = ./config/agents/skills/decomment;
 
+  # The rex-agents workflow's hooks (Rex session start, and waking the
+  # orchestrator when a sub-agent stops) and the Rex naming rule, added to
+  # Claude Code's and Codex's own config files without managing the rest.
+  home.activation.agentConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run env PATH="${lib.makeBinPath [ pkgs.jq pkgs.gawk pkgs.coreutils pkgs.diffutils ]}:$PATH" \
+      ${pkgs.bash}/bin/bash ${./config/agents/install-agent-config.sh} ${./config/agents/rex-names.md}
+  '';
+
   # Rex config (key bindings, agent navigation). On macOS the Rex app provides
   # the rex binary, so the module only writes init.lua there.
   programs.rex = {
