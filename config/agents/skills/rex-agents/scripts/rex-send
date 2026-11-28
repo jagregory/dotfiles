@@ -70,7 +70,7 @@ if [ "$draft" = 1 ]; then
 fi
 
 text=$(printf '<rex from="%s" session="%s" block="%s">\n%s\n</rex>' "$from" "$session" "$me" "$msg")
-target_session=$(rex block inspect "$block" --json | jq -r '.session_id')
+target_session=$(rex block inspect -s "$block" "$block" --json | jq -r '.session_id')
 jq -n --arg s "$target_session" --arg b "$block" --arg t "$text" \
   '{session_id: $s, block_id: $b, event: {type: "paste", payload: {text: $t}}}' \
   | rex api call block.event - >/dev/null
