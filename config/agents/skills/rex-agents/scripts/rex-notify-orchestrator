@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Stop hook for sub-agents: tell the orchestrator this agent finished a turn.
+#
+# Does nothing unless the agent was launched with REX_ORCHESTRATOR set to the
+# orchestrator's Rex block. Never fails and never blocks the agent: the message
+# is sent in the background, and rex-send waits there for the orchestrator's
+# input line to be empty so it doesn't land in the user's draft.
+[ -n "${REX_ORCHESTRATOR:-}" ] || exit 0
+[ "$REX_ORCHESTRATOR" != "${REX_BLOCK:-}" ] || exit 0
+cat >/dev/null   # hook input on stdin isn't needed
+
+here=$(cd "$(dirname "$0")" && pwd)
+msg="I've finished my turn. Read my report: rex capture -s ${REX_BLOCK:-} -b ${REX_BLOCK:-} --trim | tail -n 60"
+nohup "$here/rex-send" "$REX_ORCHESTRATOR" --wait-for-draft "$msg" >/dev/null 2>&1 &
+exit 0

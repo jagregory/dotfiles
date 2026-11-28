@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# rex-send BLOCK [--wait] [--force] [--lines N] [MESSAGE]
+#
+# Send MESSAGE (or stdin when MESSAGE is absent or "-") to the agent in Rex
+# block BLOCK, wrapped in a <rex from=… session=… block=…> envelope that tells
+# the recipient who sent it and where to reply. Delivered as one paste followed
+# by Enter, so multi-line messages arrive whole.
+#
+#   --wait     then block until the turn this message started ends, and print
+#              the final state and the end of the recipient's screen
+#   --force    send even if the recipient is blocked (a paste may answer its
+#              permission prompt or question; only do this deliberately)
+#   --lines N  screen lines to print with --wait (default 40)
+#   --wait-for-draft
+#              first wait (up to 10 minutes) while the recipient's input line
+#              has text in it, so the message doesn't land in someone's draft
+#
+# Exit: 0 sent (and, with --wait, ended done); 1 ended blocked/error;
+#       3 refused because the recipient is blocked; 2 usage.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+
+wait=0 force=0 draft=0 lines=40 block="" msg=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --wait) wait=1 ;;
+    --force) force=1 ;;
+    --wait-for-draft) draft=1 ;;
+    --lines) lines=$2; shift ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) if [ -z "$block" ]; then block=$1; else msg=$1; fi ;;
+  esac
+  shift
+done
+[ -n "$block" ] || { echo "usage: rex-send BLOCK [--wait] [--force] [MESSAGE]" >&2; exit 2; }
+if [ -z "$msg" ] || [ "$msg" = - ]; then msg=$(cat); fi
+
+status() { rex block call -s "$block" -b "$block" program_status | jq -c '.records[0] // {}'; }
+
+before=$(status)
+state=$(jq -r '.state // ""' <<<"$before")
+if [ "$state" = blocked ] && [ "$force" = 0 ]; then
+  echo "refused: $block is blocked ($(jq -r '.kind // "unknown"' <<<"$before")). It is waiting on a person; a paste could answer its prompt. Read it with: rex capture -s $block -b $block --trim | tail -n 40" >&2
+  exit 3
+fi
+
+# Who am I? The tab name if this pane is in a named tab, else the session label.
+from=sub-agent session="" me="${REX_BLOCK:-}"
+if [ -n "$me" ]; then
+  info=$(rex block inspect "$me" --json 2>/dev/null || true)
+  session=$(jq -r '.session_id // ""' <<<"$info")
+  win=$(jq -r '.block.window_id // ""' <<<"$info")
+  from=$(rex window ls -s "$me" --json 2>/dev/null | jq -r --arg w "$win" --arg d "$from" '
+    (.windows[] | select(.window_id == $w) | .label | select(test("^Window ") | not)) // .label // $d' | head -n1)
+fi
+
+# Claude Code's input box is a "❯" line between two rules near the bottom of
+# the screen. Anything typed there, on that line or below it, is a draft.
+has_draft() {
+  rex capture -s "$block" -b "$block" --trim | tail -n 20 | awk '
+    /^[[:space:]]*❯/ { inbox = 1; found = 0; sub(/^[[:space:]]*❯[[:space:]]?/, ""); if ($0 ~ /[^[:space:]]/) found = 1; next }
+    inbox && /^[─━]+/ { inbox = 0 }
+    inbox && /[^[:space:]]/ { found = 1 }
+    END { exit found ? 0 : 1 }'
+}
+if [ "$draft" = 1 ]; then
+  for _ in $(seq 1 300); do has_draft || break; sleep 2; done
+fi
+
+text=$(printf '<rex from="%s" session="%s" block="%s">\n%s\n</rex>' "$from" "$session" "$me" "$msg")
+target_session=$(rex block inspect "$block" --json | jq -r '.session_id')
+jq -n --arg s "$target_session" --arg b "$block" --arg t "$text" \
+  '{session_id: $s, block_id: $b, event: {type: "paste", payload: {text: $t}}}' \
+  | rex api call block.event - >/dev/null
+rex send-key -s "$block" -b "$block" enter
+
+if [ "$wait" = 1 ]; then
+  exec "$here/rex-await" "$block" --since "$(jq -r '.updated_at // ""' <<<"$before")" --lines "$lines"
+fi
+echo "sent to $block"

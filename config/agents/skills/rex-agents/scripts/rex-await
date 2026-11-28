@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# rex-await BLOCK [--since TIMESTAMP] [--timeout SECONDS] [--lines N]
+#
+# Block until the agent in Rex block BLOCK ends a turn (done, blocked or
+# error), then print the state and the end of its screen. Run it in the
+# background right after launching or messaging an agent, so you are woken
+# when it needs attention instead of polling.
+#
+# A status report from before the turn you care about must not count, so the
+# wait only ends on a report newer than --since (default: the report current
+# when rex-await starts, unless the agent is already working).
+#
+# Exit: 0 done; 1 blocked or error; 124 timed out (default 7200s); 2 usage.
+set -euo pipefail
+
+block="" since="__unset__" timeout=7200 lines=40
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --since) since=$2; shift ;;
+    --timeout) timeout=$2; shift ;;
+    --lines) lines=$2; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    *) block=$1 ;;
+  esac
+  shift
+done
+[ -n "$block" ] || { echo "usage: rex-await BLOCK [--since TS] [--timeout S]" >&2; exit 2; }
+
+status() { rex block call -s "$block" -b "$block" program_status | jq -c '.records[0] // {}'; }
+
+if [ "$since" = __unset__ ]; then
+  r=$(status)
+  if [ "$(jq -r '.state // ""' <<<"$r")" = working ]; then since=""; else since=$(jq -r '.updated_at // ""' <<<"$r"); fi
+fi
+
+deadline=$(( $(date +%s) + timeout ))
+while :; do
+  if ! r=$(status 2>/dev/null); then
+    echo "agent $block: gone (its pane closed)"; exit 1
+  fi
+  state=$(jq -r '.state // ""' <<<"$r")
+  at=$(jq -r '.updated_at // ""' <<<"$r")
+  case "$state" in
+    done|blocked|error) [ "$at" != "$since" ] && break ;;
+  esac
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "agent $block: still ${state:-starting} after ${timeout}s"; exit 124
+  fi
+  sleep 2
+done
+
+detail=$(jq -r '[.kind, .msg] | map(select(. != null)) | join(": ")' <<<"$r")
+echo "agent $block: $state${detail:+ ($detail)}"
+rex capture -s "$block" -b "$block" --trim | tail -n "$lines"
+[ "$state" = done ]

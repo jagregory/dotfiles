@@ -1,4 +1,4 @@
-{ pkgs, lib, username, unstable, ... }:
+{ config, pkgs, lib, username, unstable, ... }:
 
 let
   isDarwin = pkgs.stdenv.isDarwin;
@@ -10,23 +10,23 @@ let
   }) else pkgs.fish;
 
   workmux = let
-    version = "0.1.221";
+    version = "0.1.273";
     srcs = {
       "aarch64-darwin" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-darwin-arm64.tar.gz";
-        hash = "sha256-x2QriVvrBhobUu+P2cACrZqSL2IG6Wwe2J8YwwUtPt8=";
+        hash = "sha256-Z0VgWSBAF7BXVd7sPBYBOhPyhoUsZrBdx7B9totLddY=";
       };
       "x86_64-darwin" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-darwin-amd64.tar.gz";
-        hash = "sha256-N6Uyi2gUdEJzaNVnhBLyGFU4HgeiEuVWrdl/gqyPj/k=";
+        hash = "sha256-305LhMSNxyMHCncW5XZlDW0uWrhnX6XuZ0muD8hCtOI=";
       };
       "aarch64-linux" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-linux-arm64.tar.gz";
-        hash = "sha256-4kHC7HDlB19pG15LDFezA2nVLUXmifyLiwjhaUEg0TI=";
+        hash = "sha256-G1LiTtzqXG9aUsqakCLEKzrNuWk6ko/+H4//SrBcdgw=";
       };
       "x86_64-linux" = pkgs.fetchurl {
         url = "https://github.com/raine/workmux/releases/download/v${version}/workmux-linux-amd64.tar.gz";
-        hash = "sha256-8Kl3ylKkwIbTTk58BBGxlOY9GjR6HIAX80Q9se5vatk=";
+        hash = "sha256-t76gBbVskXRUgNcn85zfihS8Gq9soPlHTx6E2cdoJVQ=";
       };
     };
   in pkgs.stdenvNoCC.mkDerivation {
@@ -41,21 +41,6 @@ let
     '';
   };
 
-  slk = unstable.buildGoModule rec {
-    pname = "slk";
-    version = "0.7.7";
-    src = unstable.fetchFromGitHub {
-      owner = "gammons";
-      repo = "slk";
-      rev = "v${version}";
-      hash = "sha256-adB2BGWctFERPaGQ2ISf7pW5ziZohqYY3YcrClzu3+s=";
-    };
-    vendorHash = "sha256-mkTmZt9R59bjVzcTWOGz+Uta6WpNZmoA0Tcy7SqSvpw=";
-    subPackages = [ "cmd/slk" ];
-    nativeBuildInputs = [ unstable.pkg-config ];
-    buildInputs = [ unstable.libx11 ];
-    doCheck = false; # tests need a database
-  };
 in
 {
   home.username = username;
@@ -70,10 +55,10 @@ in
     pkgs.gh
     pkgs.granted
     pkgs.jq
+    unstable.mise
     pkgs.mosh
     workmux
   ] ++ lib.optionals (!isDarwin) [
-    slk
     pkgs.firefox  # browsh's runtime; Linux-only via Nix
     pkgs.xdg-utils  # provides xdg-open
 
@@ -124,19 +109,47 @@ in
 
   home.sessionPath = [ "$HOME/.nix-profile/bin" ];
 
+  # Login shell: Nix's fish, via the profile path so it survives updates.
+  # Needs admin for /etc/shells and dscl; without cached sudo it prints the commands.
+  home.activation.loginShell = lib.mkIf isDarwin (lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    fish="${homeDir}/.nix-profile/bin/fish"
+    current=$(/usr/bin/dscl . -read /Users/${username} UserShell | /usr/bin/awk '{print $2}')
+    if ! /usr/bin/grep -qxF "$fish" /etc/shells || [ "$current" != "$fish" ]; then
+      if /usr/bin/sudo -n true 2>/dev/null; then
+        /usr/bin/grep -qxF "$fish" /etc/shells || echo "$fish" | run /usr/bin/sudo /usr/bin/tee -a /etc/shells >/dev/null
+        run /usr/bin/sudo /usr/bin/dscl . -create /Users/${username} UserShell "$fish"
+      else
+        echo "To make fish your login shell, run once:" >&2
+        echo "  grep -qxF $fish /etc/shells || echo $fish | sudo tee -a /etc/shells; sudo dscl . -create /Users/${username} UserShell $fish" >&2
+      fi
+    fi
+  '');
+
+  # Personal Rex server as a systemd user service, reached from Rex on the Mac
+  # over SSH. On macOS the Rex app runs the server.
+  services.rex.enable = !isDarwin;
+
+  # Lingering keeps user services running after the last SSH session ends,
+  # so agents can keep working on Linux boxes. Best-effort; never fails the switch.
+  home.activation.linger = lib.mkIf (!isDarwin) (lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ ! -e "/var/lib/systemd/linger/$USER" ] && [ -x /run/current-system/sw/bin/loginctl ]; then
+      run /run/current-system/sw/bin/loginctl enable-linger "$USER" 2>/dev/null \
+        || run /run/wrappers/bin/sudo -n /run/current-system/sw/bin/loginctl enable-linger "$USER" \
+        || echo "Could not enable lingering; run: sudo loginctl enable-linger $USER" >&2
+    fi
+  '');
+
   home.file.".config/mise/config.toml".text = ''
     [settings.node]
     compile = false
   '';
 
-  home.file.".claude/CLAUDE.md".source = ./config/claude/CLAUDE.md;
-
-  # settings.json must be writable so Claude Code can persist runtime changes
-  # (effort level, etc). Use activation to copy rather than symlink.
-  home.activation.claudeSettings = lib.hm.dag.entryAfter ["writeBoundary"] ''
-    install -d -m 755 "$HOME/.claude"
-    install -m 644 ${./config/claude/settings.json} "$HOME/.claude/settings.json"
-  '';
+  # Agent skills, linked to this checkout (not the store) so edits take effect
+  # without a switch. Claude Code finds them via ~/.claude/skills symlinks.
+  home.file.".agents/skills/rex-agents".source =
+    config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/agents/skills/rex-agents";
+  home.file.".agents/skills/orchestrate".source =
+    config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/agents/skills/orchestrate";
 
   # Workaround: `granted sso populate` creates ~/.aws with mode 0644 on fresh
   # hosts, which is missing the dir execute bit and breaks every subsequent
@@ -172,6 +185,12 @@ in
         type: claude
         command: claude
         args: [--model, haiku]
+      # `codex` is a workmux built-in, so this entry is redundant — it exists
+      # so agents reading this config can see it as an available profile
+      # instead of assuming Claude is the only option.
+      codex:
+        type: codex
+        command: codex
 
     # Default agent for the `<agent>` placeholder (your interactive driver).
     agent: cc-opus
@@ -179,7 +198,6 @@ in
     panes:
       - command: <agent>
         focus: true
-      - split: horizontal
   '';
 
   xdg.configFile."ghostty/config" = lib.mkIf isDarwin {
@@ -223,6 +241,42 @@ in
     focusEvents = true; # workmux (and other agents) use tmux focus events for status tracking
 
     plugins = let
+      # nixpkgs ships 2022 snapshots of these two (and upstream itself is
+      # dormant — last commits 2023-03 and 2024-01), so pin current HEAD.
+      resurrect = pkgs.tmuxPlugins.mkTmuxPlugin {
+        pluginName = "resurrect";
+        rtpFilePath = "resurrect.tmux";
+        version = "unstable-2023-03-06";
+        src = pkgs.fetchFromGitHub {
+          owner = "tmux-plugins";
+          repo = "tmux-resurrect";
+          rev = "cff343cf9e81983d3da0c8562b01616f12e8d548";
+          hash = "sha256-FcSjYyWjXM1B+WmiK2bqUNJYtH7sJBUsY2IjSur5TjY=";
+        };
+        # Upstream vendors a tmux-test git submodule; in the tarball its
+        # symlinks dangle and noBrokenSymlinks fails the build. Tests aren't
+        # useful in the store anyway.
+        postInstall = ''
+          rm -rf $target/lib $target/tests $target/run_tests
+        '';
+      };
+      continuum = pkgs.tmuxPlugins.mkTmuxPlugin {
+        pluginName = "continuum";
+        rtpFilePath = "continuum.tmux";
+        version = "unstable-2024-01-20";
+        src = pkgs.fetchFromGitHub {
+          owner = "tmux-plugins";
+          repo = "tmux-continuum";
+          rev = "0698e8f4b17d6454c71bf5212895ec055c578da0";
+          hash = "sha256-W71QyLwC/MXz3bcLR2aJeWcoXFI/A3itjpcWKAdVFJY=";
+        };
+        # Upstream vendors a tmux-test git submodule; in the tarball its
+        # symlinks dangle and noBrokenSymlinks fails the build. Tests aren't
+        # useful in the store anyway.
+        postInstall = ''
+          rm -rf $target/lib $target/tests $target/run_tests
+        '';
+      };
       fzf-links = pkgs.tmuxPlugins.mkTmuxPlugin {
         pluginName = "fzf-links";
         rtpFilePath = "fzf-links.tmux";
@@ -235,17 +289,41 @@ in
         };
       };
     in [{
+      # resurrect MUST come before continuum — continuum drives it.
+      plugin = resurrect;
+      # Default save bind is prefix C-s, which collides with the workmux
+      # dashboard popup bound below, so save moves to prefix C-e.
+      # Restore stays on prefix C-r.
+      extraConfig = ''
+        set -g @resurrect-save 'C-e'
+        set -g @resurrect-capture-pane-contents 'on'
+        # Upstream default is 30 days, which at a 5-minute save interval is
+        # ~8.6k files. Only the newest save matters here. A floor of 5 copies
+        # is kept regardless, and pruning only runs during a save.
+        set -g @resurrect-delete-backup-after '3'
+        # Restored workmux sidebar panes squeeze the live sidebar; drop them.
+        set -g @resurrect-hook-post-restore-all '${pkgs.bash}/bin/bash ${./config/tmux/resurrect-drop-workmux-sidebar.sh}'
+      '';
+    } {
+      plugin = continuum;
+      extraConfig = ''
+        set -g @continuum-restore 'on'
+        set -g @continuum-save-interval '5'
+      '';
+    } {
       plugin = fzf-links;
       # tmux-fzf-links uses Python 3.10+ syntax (match/case). The system
       # /usr/bin/python3 on macOS is 3.9, so pin to Nix's python3.
       extraConfig = ''
         set -g @fzf-links-python "${pkgs.python3}/bin/python3"
+        set -g @fzf-links-user-schemes-path "${./config/tmux/fzf-links/user_schemes.py}"
       '';
     }];
 
     extraConfig = ''
       set -g allow-passthrough on
       set -g set-clipboard on
+      set -g extended-keys on
       set -ag terminal-overrides ",xterm-256color:RGB"
       # mosh strips tmux's default OSC 52 selection format. Override Ms to
       # force the literal "c" (clipboard) selection that mosh accepts.
@@ -350,6 +428,7 @@ in
       ".zed/"
       ".vscode/settings.json"
       "**/.claude/settings.local.json"
+      ".tokensave/"
     ];
 
     signing = {

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# rex-agent-run [--orchestrator BLOCK] -- COMMAND [ARGS...]
+#
+# Run an agent as a Rex tab's program, then leave the user in their login shell
+# when it exits, instead of Rex closing the tab. With --orchestrator, the agent
+# (and only the agent, not the shell after it) gets REX_ORCHESTRATOR=BLOCK, so
+# its Stop hook reports to that orchestrator.
+orchestrator=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --orchestrator) orchestrator=$2; shift 2 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || { echo "usage: rex-agent-run [--orchestrator BLOCK] -- COMMAND..." >&2; exit 2; }
+
+if [ -n "$orchestrator" ]; then
+  REX_ORCHESTRATOR=$orchestrator "$@"
+else
+  "$@"
+fi
+unset REX_ORCHESTRATOR
+exec "${SHELL:-/bin/sh}" -l
