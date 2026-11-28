@@ -1,4 +1,4 @@
-{ pkgs, lib, username, unstable, ... }:
+{ config, pkgs, lib, username, unstable, ... }:
 
 let
   isDarwin = pkgs.stdenv.isDarwin;
@@ -110,17 +110,22 @@ in
   home.sessionPath = [ "$HOME/.nix-profile/bin" ];
 
   # Login shell: Nix's fish, via the profile path so it survives updates.
-  # Needs admin for /etc/shells and dscl; without cached sudo it prints the commands.
+  # Needs admin for /etc/shells and dscl: asks for your password when the
+  # switch runs in a terminal, and otherwise prints the commands to run.
   home.activation.loginShell = lib.mkIf isDarwin (lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-    fish="${homeDir}/.nix-profile/bin/fish"
-    current=$(/usr/bin/dscl . -read /Users/${username} UserShell | /usr/bin/awk '{print $2}')
-    if ! /usr/bin/grep -qxF "$fish" /etc/shells || [ "$current" != "$fish" ]; then
-      if /usr/bin/sudo -n true 2>/dev/null; then
+    fish="${config.home.profileDirectory}/bin/fish"
+    current=$(/usr/bin/dscl . -read /Users/${username} UserShell 2>/dev/null | /usr/bin/awk '{print $2}')
+    if [ ! -x "$fish" ]; then
+      warnEcho "Not changing your login shell: $fish doesn't exist."
+    elif ! /usr/bin/grep -qxF "$fish" /etc/shells || [ "$current" != "$fish" ]; then
+      if /usr/bin/sudo -n true 2>/dev/null \
+        || { [ -t 0 ] && echo "Making fish your login shell needs admin rights." && /usr/bin/sudo -v; }; then
         /usr/bin/grep -qxF "$fish" /etc/shells || echo "$fish" | run /usr/bin/sudo /usr/bin/tee -a /etc/shells >/dev/null
         run /usr/bin/sudo /usr/bin/dscl . -create /Users/${username} UserShell "$fish"
+        echo "Login shell is now $fish. Open a new terminal window to use it."
       else
-        echo "To make fish your login shell, run once:" >&2
-        echo "  grep -qxF $fish /etc/shells || echo $fish | sudo tee -a /etc/shells; sudo dscl . -create /Users/${username} UserShell $fish" >&2
+        warnEcho "Your login shell is $current, not fish. To change it, run once:"
+        warnEcho "  grep -qxF $fish /etc/shells || echo $fish | sudo tee -a /etc/shells; sudo dscl . -create /Users/${username} UserShell $fish"
       fi
     fi
   '');
