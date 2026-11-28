@@ -1,4 +1,4 @@
-{ config, pkgs, lib, username, unstable, ... }:
+{ pkgs, lib, username, unstable, ... }:
 
 let
   isDarwin = pkgs.stdenv.isDarwin;
@@ -144,17 +144,19 @@ in
     compile = false
   '';
 
-  # Agent skills, linked to this checkout (not the store) so edits take effect
-  # without a switch. Claude Code finds them via ~/.claude/skills symlinks.
-  home.file.".agents/skills/rex-agents".source =
-    config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/agents/skills/rex-agents";
-  home.file.".agents/skills/orchestrate".source =
-    config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/agents/skills/orchestrate";
+  # Agent skills. Codex reads ~/.agents/skills; Claude Code reads ~/.claude/skills.
+  home.file.".agents/skills/rex-agents".source = ./config/agents/skills/rex-agents;
+  home.file.".agents/skills/orchestrate".source = ./config/agents/skills/orchestrate;
+  home.file.".claude/skills/rex-agents".source = ./config/agents/skills/rex-agents;
+  home.file.".claude/skills/orchestrate".source = ./config/agents/skills/orchestrate;
 
-  # Rex config (key bindings, agent navigation), linked to this checkout like
-  # the skills. Run `rex config reload` after editing.
-  xdg.configFile."rex/init.lua".source =
-    config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/rex/init.lua";
+  # Rex config (key bindings, agent navigation). On macOS the Rex app provides
+  # the rex binary, so the module only writes init.lua there.
+  programs.rex = {
+    enable = true;
+    package = lib.mkIf isDarwin null;
+    config = ./config/rex/init.lua;
+  };
 
   # Workaround: `granted sso populate` creates ~/.aws with mode 0644 on fresh
   # hosts, which is missing the dir execute bit and breaks every subsequent
