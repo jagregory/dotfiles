@@ -149,6 +149,8 @@ in
   home.file.".agents/skills/orchestrate".source = ./config/agents/skills/orchestrate;
   home.file.".claude/skills/rex-agents".source = ./config/agents/skills/rex-agents;
   home.file.".claude/skills/orchestrate".source = ./config/agents/skills/orchestrate;
+  # decomment: the rex-agents workflow's last step. Claude Code only.
+  home.file.".claude/skills/decomment".source = ./config/agents/skills/decomment;
 
   # Rex config (key bindings, agent navigation). On macOS the Rex app provides
   # the rex binary, so the module only writes init.lua there.
