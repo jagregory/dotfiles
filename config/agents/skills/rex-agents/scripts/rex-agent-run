@@ -5,6 +5,9 @@
 # when it exits, instead of Rex closing the tab. With --orchestrator, the agent
 # (and only the agent, not the shell after it) gets REX_ORCHESTRATOR=BLOCK, so
 # its Stop hook reports to that orchestrator.
+#
+# Claude Code's prompt suggestions are turned off for the agent: in a screen
+# capture, a suggestion in the input box looks like an unsent draft.
 orchestrator=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -16,9 +19,9 @@ done
 [ $# -gt 0 ] || { echo "usage: rex-agent-run [--orchestrator BLOCK] -- COMMAND..." >&2; exit 2; }
 
 if [ -n "$orchestrator" ]; then
-  REX_ORCHESTRATOR=$orchestrator "$@"
+  CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false REX_ORCHESTRATOR=$orchestrator "$@"
 else
-  "$@"
+  CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false "$@"
 fi
 unset REX_ORCHESTRATOR
 exec "${SHELL:-/bin/sh}" -l

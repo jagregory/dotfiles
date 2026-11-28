@@ -214,9 +214,7 @@ Save each handle and block ID, then go back to the user. Don't start background
 waits or poll: they make you show as working the whole time. Tell the user the
 tabs you opened and their branches. Leave the agents alone while they work.
 Glance with `rex capture -s <block> -b <block> --trim | tail -n 20` only when
-the user asks how one is going. Text after the `❯` in an agent's input box may
-be Claude Code's dimmed suggestion, which looks the same in a capture: never
-treat it as an unsent draft.
+the user asks how one is going.
 
 ### 4. When an agent wakes you
 
