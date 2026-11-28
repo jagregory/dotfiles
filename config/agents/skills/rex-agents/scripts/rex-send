@@ -55,9 +55,11 @@ if [ -n "$me" ]; then
 fi
 
 # Claude Code's input box is a "❯" line between two rules near the bottom of
-# the screen. Anything typed there, on that line or below it, is a draft.
+# the screen. Anything typed there, on that line or below it, is a draft. Its
+# placeholder suggestion is drawn dim, so dim text is dropped before checking.
 has_draft() {
-  rex capture -s "$block" -b "$block" --trim | tail -n 20 | awk '
+  rex capture -s "$block" -b "$block" --format=vt --trim | tail -n 20 |
+    perl -pe 's/\e\[(?:[0-9;]*;)?2(?:;[0-9;]*)?m.*?(?=\e\[(?:0|22)?m|$)//g; s/\e\[[0-9;?]*[A-Za-z]//g; s/\r//g' | awk '
     /^[[:space:]]*❯/ { inbox = 1; found = 0; sub(/^[[:space:]]*❯[[:space:]]?/, ""); if ($0 ~ /[^[:space:]]/) found = 1; next }
     inbox && /^[─━]+/ { inbox = 0 }
     inbox && /[^[:space:]]/ { found = 1 }
