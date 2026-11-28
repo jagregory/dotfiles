@@ -151,6 +151,11 @@ in
   home.file.".agents/skills/orchestrate".source =
     config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/agents/skills/orchestrate";
 
+  # Rex config (key bindings, agent navigation), linked to this checkout like
+  # the skills. Run `rex config reload` after editing.
+  xdg.configFile."rex/init.lua".source =
+    config.lib.file.mkOutOfStoreSymlink "${homeDir}/dev/dotfiles/config/rex/init.lua";
+
   # Workaround: `granted sso populate` creates ~/.aws with mode 0644 on fresh
   # hosts, which is missing the dir execute bit and breaks every subsequent
   # call. Pre-create it with 0700.
