@@ -27,12 +27,11 @@ A=~/.agents/skills/rex-agents/scripts   # rex-agent-run; rex-send, rex-await and
   `SendMessage` tool, addressed by session name. Each sub-agent is launched
   with `--name <handle>`, so its name is its handle. Run `ListAgents` to see
   yours: it's in the first line ("This session is …").
-- Sub-agents finish by sending the orchestrator their report with
-  `SendMessage`, then ending their turn. Whenever the orchestrator messages a
-  sub-agent, it also asks to be told when that agent next goes idle
-  (`notify_when_idle`), so a turn that ends without a report still wakes it.
-  The orchestrator sits idle in between, so Rex shows it as waiting on the
-  user, not working.
+- Sub-agents send the orchestrator a message before every turn they end: a
+  report, a question, or what they're stuck on. That message is what wakes the
+  orchestrator. Don't use `notify_when_idle`: it wakes you a second time just
+  after the report. The orchestrator sits idle in between, so Rex shows it as
+  waiting on the user, not working.
 - **Codex sub-agents** can't use `SendMessage`. They report through a Stop hook
   (`rex-notify-orchestrator`), and you message them with `rex-send` (see
   [Codex sub-agents](#codex-sub-agents)).
@@ -106,10 +105,9 @@ Before your first dispatch, check your session with `rex window ls --json`. If i
 has tabs you didn't open that aren't part of this feature, ask the user whether
 to use this session or start a new one for the feature.
 
-**After a restart** (Rex or Claude Code resumes your conversation), your idle
-subscriptions are gone. Check each sub-agent's `program_status`, handle any
-that finished meanwhile, and subscribe again to those still working
-(`SendMessage` with `notify_when_idle: true` and no message).
+**After a restart** (Rex or Claude Code resumes your conversation), messages
+sent while you were down may be lost. Check each sub-agent's `program_status`
+and read the end of the screen of any that finished meanwhile.
 
 ### 1. Write the briefs
 
@@ -145,6 +143,8 @@ End every brief with this, giving your own session name:
 > `<your session name>`; message it with the `SendMessage` tool. Don't commit,
 > push, open a PR or merge: leave your changes in the worktree.
 >
+> - **Never end a turn without messaging your orchestrator first.** It only
+>   finds out you've stopped from your messages.
 > - **When you finish:** send your orchestrator a short report (what changed,
 >   how you verified it, anything still open), then end your turn.
 > - **When you need a decision** the brief doesn't settle: stop, send your
@@ -206,9 +206,7 @@ rex block rename "$block" "$(basename "$repo") · $handle"            # pane hea
 - `rex-agent-run` runs the agent and leaves the user in their shell when it
   exits, instead of Rex closing the tab. Always launch agents through it.
 
-Once the agent shows up in `ListAgents`, subscribe to it: `SendMessage` to its
-handle with `notify_when_idle: true` and no message. Orchestrators are always
-Claude Code.
+Orchestrators are always Claude Code.
 
 Save each handle and block ID, then go back to the user. Don't start background
 waits or poll: they make you show as working the whole time. Tell the user the
@@ -218,13 +216,10 @@ the user asks how one is going.
 
 ### 4. When an agent wakes you
 
-You're woken by the agent's report (a message from its handle), by a
-`[Cross-session idle notice]` for it, or both. Handle the report; when an idle
-notice follows a report you've already handled, there's nothing more to do.
-An idle notice with no report means the turn ended without one: check its
-`program_status` and read the end of its screen. Notices can arrive late: if
-`program_status` says `working`, the notice is about an earlier turn, so ignore
-it and wait for the report.
+You're woken by a message from the agent's handle. An agent stopped on a
+prompt in its tab can't message you: the user sees it in Rex as needing
+attention. When they ask about one, check its `program_status` and read the
+end of its screen, then handle it as below.
 
 - **A report** is a finished summary, a decision it needs, or both:
   - finished: review the work (steps 5–7).
@@ -243,9 +238,6 @@ it and wait for the report.
 - A new agent stuck on Claude Code's folder-trust screen shows as `blocked`. Ask
   the user to accept it in that tab. Trusting the parent `<repo>__worktrees`
   folder once avoids it for later worktrees.
-
-**Every message you send a sub-agent** goes with `notify_when_idle: true`, so
-the end of the turn it starts wakes you even if it forgets to reply.
 
 ### 5. Review what it built
 
