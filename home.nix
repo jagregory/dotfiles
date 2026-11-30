@@ -145,6 +145,9 @@ in
   '');
 
   home.file.".config/mise/config.toml".text = ''
+    [settings]
+    trusted_config_paths = ["${homeDir}/dev"]
+
     [settings.node]
     compile = false
   '';
