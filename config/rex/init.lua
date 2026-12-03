@@ -81,6 +81,32 @@ local function working_list()
   return found
 end
 
+local function orchestrator_list()
+  local found = {}
+  for _, a in ipairs(agents()) do
+    if a.orchestrator then found[#found + 1] = a end
+  end
+  table.sort(found, function(a, b)
+    if a.pos ~= b.pos then return a.pos < b.pos end
+    return a.block_id < b.block_id
+  end)
+  return found
+end
+
+-- The next/previous orchestrator (🤖 tab), in session and tab order.
+rex.action{
+  name = "orchestrator_next",
+  title = "Go to Next Orchestrator",
+  keywords = "agent orchestrator feature next",
+  run = function(ctx) return go_step(ctx, orchestrator_list(), false) end,
+}
+rex.action{
+  name = "orchestrator_prev",
+  title = "Go to Previous Orchestrator",
+  keywords = "agent orchestrator feature previous back",
+  run = function(ctx) return go_step(ctx, orchestrator_list(), true) end,
+}
+
 -- The next/previous agent that needs me. Blocked first, then errors, then
 -- finished orchestrators (🤖 tabs) and finished agents outside a feature
 -- session. A finished sub-agent is its orchestrator's to handle.
@@ -119,3 +145,6 @@ rex.bind("cmd+j", "attention_next")
 rex.bind("shift+cmd+j", "attention_prev")
 rex.bind("cmd+i", "working_next")
 rex.bind("shift+cmd+i", "working_prev")
+-- Orchestrators: cmd+o / shift+cmd+o.
+rex.bind("cmd+o", "orchestrator_next")
+rex.bind("shift+cmd+o", "orchestrator_prev")
