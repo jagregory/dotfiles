@@ -1,6 +1,6 @@
 ---
 name: rex-agents
-description: Delegate work to sub-agents in Rex and coordinate them, or start a new orchestrator for a feature. Each task gets its own git worktree and Rex tab; the orchestrator waits on them, messages them, reviews their work and has it pushed when asked. Also how to answer a `<rex from=…>` message or a message from an orchestrator or sub-agent. Use when the user asks to delegate, dispatch, fan out, spawn sub-agents or worktree agents, or when a message wrapped in `<rex from=…>` arrives.
+description: Delegate work to sub-agents in Rex and coordinate them, or start a new orchestrator for a feature. Each task gets its own git worktree and Rex tab; each sub-agent commits and pushes its own branch; the orchestrator waits on them, messages them and reviews their work. Also how to answer a `<rex from=…>` message or a message from an orchestrator or sub-agent. Use when the user asks to delegate, dispatch, fan out, spawn sub-agents or worktree agents, or when a message wrapped in `<rex from=…>` arrives.
 ---
 
 # Sub-agents in Rex
@@ -27,9 +27,9 @@ A=~/.agents/skills/rex-agents/scripts   # rex-agent-run; rex-send, rex-await and
   `SendMessage` tool, addressed by session name. Each sub-agent is launched
   with `--name <handle>`, so its name is its handle. Run `ListAgents` to see
   yours: it's in the first line ("This session is …").
-- Sub-agents send the orchestrator a message before every turn they end: a
-  report, a question, or what they're stuck on. That message is what wakes the
-  orchestrator. Don't use `notify_when_idle`: it wakes you a second time just
+- Sub-agents message the orchestrator only when they need something from it:
+  a review of finished work, a decision, or help when stuck. Never progress
+  updates. That message is what wakes the orchestrator. Don't use `notify_when_idle`: it wakes you a second time just
   after the report. The orchestrator sits idle in between, so Rex shows it as
   waiting on the user, not working.
 - **Codex sub-agents** can't use `SendMessage`. They report through a Stop hook
@@ -140,19 +140,32 @@ Start every brief with this preamble:
 End every brief with this, giving your own session name:
 
 > You're running in a Rex tab. Your orchestrator is the Claude session named
-> `<your session name>`; message it with the `SendMessage` tool. Don't commit,
-> push, open a PR or merge: leave your changes in the worktree.
+> `<your session name>`; message it with the `SendMessage` tool.
 >
-> - **Never end a turn without messaging your orchestrator first.** It only
->   finds out you've stopped from your messages.
-> - **When you finish:** send your orchestrator a short report (what changed,
->   how you verified it, anything still open), then end your turn.
-> - **When you need a decision** the brief doesn't settle: stop, send your
->   orchestrator the options and your recommendation, and end your turn. Don't
->   guess.
+> - **Your branch is yours, but hold your first push.** Build what the brief
+>   asks for, verify it locally and commit, then report that it's built. Your
+>   orchestrator reviews it and has you run `/lens-review` and `/decomment`
+>   before anything goes to CI, so nobody polishes work whose shape may still
+>   change. Push when it tells you to. From then on, push, and force-with-lease
+>   push after a rebase, whenever you have changes, without asking anyone.
+>   Follow CI and fix what fails. Never approve or merge.
+> - **After each push, wait on CI and review with a Haiku watcher,** as in
+>   "Waiting on CI and review" in `~/.claude/skills/rex-agents/SKILL.md`.
+>   Start it without asking. Never wait, poll or loop yourself.
+> - **Message your orchestrator only when you need something from it,** and
+>   never with progress updates ("pushed", "waiting on CI", "fixed a
+>   finding"). Each message interrupts it. You need it when:
+>   - **you've built it** (before your first push): send what changed and
+>     how you verified it, then end your turn.
+>   - **it's ready:** your latest push is green with no open findings. Send a
+>     short report (anything still open), then end your turn.
+>   - **you need a decision** the brief doesn't settle: send the options and
+>     your recommendation, and end your turn. Don't guess.
+>   - **you're stuck** and can't go on without help.
+> - **End a turn without a message only when a watcher you started will wake
+>   you.** Otherwise your orchestrator never finds out you've stopped.
 > - **Findings and issues** you hit along the way (bugs, surprises, things
->   outside your scope): put them in your report. If one can't wait for the
->   end and doesn't stop you working, send it now and carry on.
+>   outside your scope) go in your final report, not in messages of their own.
 > - **Messages from your orchestrator** are part of your task: act on them and
 >   reply with `SendMessage`, not just in your tab.
 
@@ -255,15 +268,16 @@ it to verify and report.
 If the work falls short, either send the agent what's missing or wrong, or, when it fell short for a reason (the brief was wrong, a
 blocker, a deliberate trade-off), explain why to the user and ask how to go on.
 
-Once the work matches the brief, go on to the lens review (step 6). It doesn't
-commit, push, open PRs or merge until the user says so.
+Nothing has been pushed yet: the agent holds its first push until steps 6 and
+7 are done, so CI and review only ever run on work whose shape is settled.
+Once the work matches the brief, go on to the lens review (step 6).
 
 ### 6. Lens review
 
-Sub-agents' work gets a `/lens-review` before it lands. Once an agent has built
+Sub-agents' work gets a `/lens-review` before it's ready. Once an agent has built
 what the brief asked for, send it:
 
-> Run /lens-review on your uncommitted changes. Send me the findings and the
+> Run /lens-review on your branch. Send me the findings and the
 > verdict. Don't fix anything yet.
 
 Review the findings yourself: drop the ones that are wrong or outside the task,
@@ -275,32 +289,33 @@ as in step 5.
 
 ### 7. Decomment
 
-When the agent's work is final (review fixes done, nothing left to change), send
-it `/decomment` so it strips over-commenting from its changes, and wait for it.
-This is the last step before the work can land.
+When the review fixes are done and nothing else is left to change, send the
+agent `/decomment` so it strips over-commenting from its changes, and wait for
+it. Then tell it to push:
+
+> Push your branch and see it through CI and review.
 
 **Skipping steps 6 and 7.** You may skip the lens review, `/decomment`, or both
 when the change the agent actually made is simple enough not to justify them:
 judge the diff, not what the brief asked for. A one-line config change or a
-rename doesn't need five reviewers. Whenever you skip either, tell the user in
-your report which step you skipped and why, so they can ask for it anyway.
+rename doesn't need five reviewers. Whenever you skip either, tell the agent to
+push straight away, and tell the user in your report which step you skipped
+and why, so they can ask for it anyway.
 
-### 8. Landing work
+### 8. Ready for the user
 
-Only when the user asks, and only work that has been through the lens review
-and `/decomment`, or whose skipping you've already flagged to the user.
+After its first push, the agent pushes as it goes and waits on CI and review
+with a watcher. Don't hold those pushes back for the user, and don't relay
+"may I push?" to the user: the answer is always yes. Its next message is the
+"ready" report, or a decision or blocker.
 
-- **Land a sub-agent's work** by sending that agent:
-  *Commit your work and push your branch. Don't open a PR, approve or merge.
-  Send me the branch name and the commits you pushed.* The agent that did the
-  work writes its own commit message.
-- Land what the user asks for, when they ask. Several at once run in parallel:
-  separate branches can't conflict until they merge. If one change builds on
-  another, say so and suggest branching it from the other's branch rather than
-  deciding yourself.
-- Pass each branch on to the user. Review, approval and merging stay with the
-  user; if they ask the agent to handle review feedback, judgement calls come
-  back to you like any other decision.
+Work is ready when it has been through the lens review and `/decomment` (or
+you've flagged skipping them), its latest push is green in CI, and it has
+fixed what reviewers raised. Then pass the branch on to the user. Approving
+and merging stay with the user. If one change builds on another, say so and
+suggest branching it from the other's branch rather than deciding yourself.
+Judgement calls from review feedback come back to you like any other
+decision.
 
 ### 9. Cleaning up
 
@@ -349,12 +364,17 @@ $A/rex-agent-run --orchestrator "$REX_BLOCK" -- codex "<prompt>"
 End its brief with this instead of the Claude ending:
 
 > You're running in a Rex tab; your orchestrator is the agent in Rex block
-> `<your $REX_BLOCK>`. Don't commit, push, open a PR or merge: leave your
-> changes in the worktree. Your orchestrator is woken whenever your turn ends,
-> so end your turn to report to it: a short summary when you finish, or the
-> options and your recommendation when you need a decision. If a finding can't
-> wait for the end, send it with
-> `~/.agents/skills/rex-agents/scripts/rex-send <that block> --wait-for-draft "<message>"`.
+> `<your $REX_BLOCK>`. Your branch is yours, but hold your first push: build
+> what the brief asks for, verify it locally, commit, and report that it's
+> built. Push when your orchestrator tells you to, after it has reviewed the
+> work. From then on, push, and force-with-lease push after a rebase,
+> whenever you have changes, without asking anyone. Follow CI and fix what
+> fails. Never approve or merge. Your orchestrator is woken whenever your turn
+> ends, so end your turn only when you need something from it: a report once
+> it's built, a short report once your latest push is green with no open
+> findings, the options and your recommendation when you need a decision, or
+> what you're stuck on. Never end
+> a turn just to report progress, and keep findings for your final report.
 
 Its finished turns arrive as
 `<rex from="<tab>" …>I've finished my turn. Read my report: rex capture …</rex>`:
@@ -374,7 +394,55 @@ $A/rex-send <block> --wait "…"                # and wait for the turn it start
   resending.
 
 Codex sub-agents don't have the lens-review and decomment skills: ask the user
-how to review their work instead.
+how to review their work instead, then tell the agent to push.
+
+## Waiting on CI and review
+
+After a push, a sub-agent doesn't wait on CI and review itself. Every turn
+spent waiting re-reads its whole conversation, and so does every wake of a
+timed loop. It hands the waiting to a **Haiku watcher** instead: the Agent tool
+with `model: "haiku"` and `run_in_background: true`, then it ends its turn.
+The watcher's result wakes it once, when there's something to act on. Start a
+watcher without asking anyone. When one wakes you, handle what it reports,
+push, and start a fresh one for the new head.
+
+Brief the watcher for where the branch is reviewed:
+
+- **Entire** (the branch is a change on an Entire trail):
+  > Watch change `<repo>#<number>` at head `<commit>`. Call
+  > `mcp__entire__change_wait` with `until: "gates_settled"` and
+  > `timeout_seconds: 120`, and call it again each time it returns with a gate
+  > still pending or running. Once the gates have settled, call
+  > `mcp__entire__finding_list` for the change: a passing findings gate can
+  > still leave findings open. Then, or after 2 hours, return 3 lines: each
+  > gate's result, the open findings, and the head commit. Never fix or change
+  > anything.
+- **GitHub** (the branch has a pull request):
+  > Watch pull request `<number>` in `<owner>/<repo>` at head `<commit>`. Run
+  > `gh pr checks <number> --repo <owner>/<repo> --watch` as a blocking Bash
+  > command with a 10-minute timeout, and run it again while checks are still
+  > pending. Once they've finished, run
+  > `gh pr view <number> --repo <owner>/<repo> --json latestReviews,comments,reviewDecision`
+  > for reviews and comments. Then, or after 2 hours, return 3 lines: each
+  > failed check, the reviews and comments to answer, and the head commit.
+  > Never fix or change anything.
+- **A GitHub Actions run** (a deploy, or anything that isn't a pull request):
+  > Watch run `<run-id>` in `<owner>/<repo>`. Run
+  > `gh run watch <run-id> --repo <owner>/<repo> --exit-status --compact` as a
+  > blocking Bash command with a 10-minute timeout, and run it again while the
+  > run is still going. Then, or after 2 hours, return 3 lines: the run's
+  > result, any failed jobs, and the commit it ran for. Never fix or change
+  > anything.
+
+End every watcher brief with:
+
+> Wait only with those blocking calls: they return when there's news, so you
+> never need to pause between them. Never sleep, and never use Monitor,
+> background commands or scheduled wake-ups. Never message anyone and never
+> send progress updates: your only output is the one final return, once
+> there's something to act on.
+
+Codex has no background agents: a Codex sub-agent runs the same waits itself.
 
 ## Receiving messages
 
