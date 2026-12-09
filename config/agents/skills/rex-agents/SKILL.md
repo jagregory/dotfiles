@@ -393,8 +393,9 @@ $A/rex-send <block> --wait "…"                # and wait for the turn it start
 - A send that reports a failure may still have arrived. Read the screen before
   resending.
 
-Codex sub-agents don't have the lens-review and decomment skills: ask the user
-how to review their work instead, then tell the agent to push.
+Codex sub-agents have the same skills, but Codex invokes a skill as `$name`,
+not `/name`: send `$lens-review` and `$decomment` in steps 6 and 7, through
+`rex-send`.
 
 ## Waiting on CI and review
 

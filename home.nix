@@ -157,7 +157,8 @@ in
   home.file.".agents/skills/orchestrate".source = ./config/agents/skills/orchestrate;
   home.file.".claude/skills/rex-agents".source = ./config/agents/skills/rex-agents;
   home.file.".claude/skills/orchestrate".source = ./config/agents/skills/orchestrate;
-  # decomment: the rex-agents workflow's last step. Claude Code only.
+  # decomment: the rex-agents workflow's last step before the first push.
+  home.file.".agents/skills/decomment".source = ./config/agents/skills/decomment;
   home.file.".claude/skills/decomment".source = ./config/agents/skills/decomment;
 
   # The rex-agents workflow's hooks (Rex session start, and waking the
